@@ -1,0 +1,527 @@
+<!DOCTYPE html>
+<html lang="tr" id="mainHtml" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AQUATRACK PRO - Akıllı Su Envanteri</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script>
+        tailwind.config = { 
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    colors: {
+                        hayat: '#ef4444', erikli: '#f8fafc', sirma: '#3b82f6', buzdagi: '#06b6d4', hamidiye: '#10b981'
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        .modal-anim { animation: fadeIn 0.3s ease-out; }
+        @keyframes fadeIn { from { opacity: 0; transform: scale(0.95); } to { opacity: 1; transform: scale(1); } }
+        .glass { background: rgba(255, 255, 255, 0.05); backdrop-filter: blur(10px); }
+        .chart-wrapper { position: relative; height: 350px; width: 100%; }
+    </style>
+</head>
+<body class="bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 min-h-screen font-sans transition-colors duration-500">
+
+    <div id="toast" class="fixed bottom-10 left-1/2 -translate-x-1/2 z-[100] bg-emerald-500 text-white px-8 py-4 rounded-2xl font-black text-xs uppercase tracking-widest shadow-2xl transition-all duration-500 opacity-0 pointer-events-none transform translate-y-4">
+        İŞLEM BAŞARILI!
+    </div>
+
+    <div id="modalOverlay" class="fixed inset-0 bg-black/70 backdrop-blur-md z-50 hidden flex items-center justify-center p-4">
+        <div class="bg-white dark:bg-slate-900 w-full max-w-md rounded-[2.5rem] p-8 border border-slate-200 dark:border-slate-800 shadow-2xl modal-anim">
+            <h3 id="modalTitle" class="font-black text-2xl italic mb-6 text-blue-600 uppercase">Kayıt İşlemi</h3>
+            <form id="suForm" class="space-y-4">
+                <input type="hidden" id="editIndex">
+                <div class="space-y-1">
+                    <label class="text-[10px] font-bold uppercase opacity-50 ml-2">Kayıt Başlığı</label>
+                    <input type="text" id="formIsim" placeholder="Örn: Mutfak Stoğu" required class="w-full p-4 rounded-2xl bg-slate-100 dark:bg-slate-800 border-none outline-none focus:ring-2 focus:ring-blue-500 text-sm">
+                </div>
+                <div class="space-y-1">
+                    <label class="text-[10px] font-bold uppercase opacity-50 ml-2">Su Markası</label>
+                    <select id="formMarka" class="w-full p-4 rounded-2xl bg-slate-100 dark:bg-slate-800 border-none outline-none focus:ring-2 focus:ring-blue-500 text-sm font-bold">
+                        <option value="HAYAT">HAYAT</option>
+                        <option value="ERİKLİ">ERİKLİ</option>
+                        <option value="SIRMA">SIRMA</option>
+                        <option value="BUZDAĞI">BUZDAĞI</option>
+                        <option value="HAMİDİYE">HAMİDİYE</option>
+                        <option value="DAMLA">DAMLA</option>
+                        <option value="MUNZUR">MUNZUR</option>
+                        <option value="PINAR">PINAR</option>
+                        <option value="SAKA">SAKA</option>
+                        <option value="CEYSU">CEYSU</option>
+                    </select>
+                </div>
+                <div class="flex gap-3">
+                    <div class="w-1/2 space-y-1">
+                        <label class="text-[10px] font-bold uppercase opacity-50 ml-2">Hacim (Litre)</label>
+                        <select id="formHacim" class="w-full p-4 rounded-2xl bg-slate-100 dark:bg-slate-800 border-none outline-none focus:ring-2 focus:ring-blue-500 text-sm font-bold">
+                            <option value="0.33L">0.33L</option>
+                            <option value="0.5L">0.5L</option>
+                            <option value="1.5L">1.5L</option>
+                            <option value="5L">5L</option>
+                            <option value="19L">19L</option>
+                        </select>
+                    </div>
+                    <div class="w-1/2 space-y-1">
+                        <label class="text-[10px] font-bold uppercase opacity-50 ml-2">PH Değeri</label>
+                        <input type="number" step="0.1" id="formPH" placeholder="7.8" class="w-full p-4 rounded-2xl bg-slate-100 dark:bg-slate-800 border-none outline-none text-sm">
+                    </div>
+                </div>
+                <div class="pt-4 space-y-3">
+                    <button type="submit" id="submitBtn" class="w-full py-4 bg-gradient-to-r from-blue-600 to-cyan-500 text-white rounded-2xl font-black shadow-lg hover:scale-[1.02] transition-all uppercase tracking-widest">Veriyi Kaydet</button>
+                    <button type="button" onclick="closeAllModals()" class="w-full text-slate-400 font-bold text-xs uppercase tracking-widest">İşlemi İptal Et</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div id="filterModalOverlay" class="fixed inset-0 bg-black/70 backdrop-blur-md z-[55] hidden flex items-center justify-center p-4">
+        <div class="bg-white dark:bg-slate-900 w-full max-w-md rounded-[2.5rem] p-8 border border-slate-200 dark:border-slate-800 shadow-2xl modal-anim">
+            <h3 class="font-black text-2xl italic mb-6 text-cyan-500 uppercase">Gelişmiş Filtrele</h3>
+            <div class="space-y-5">
+                <div class="space-y-1">
+                    <label class="text-[10px] font-bold uppercase opacity-50 ml-2">Marka Filtresi</label>
+                    <select id="filterMarka" class="w-full p-4 rounded-2xl bg-slate-100 dark:bg-slate-800 border-none outline-none text-sm font-bold">
+                        <option value="all">TÜM MARKALAR</option>
+                        <option value="HAYAT">HAYAT</option>
+                        <option value="ERİKLİ">ERİKLİ</option>
+                        <option value="SIRMA">SIRMA</option>
+                        <option value="BUZDAĞI">BUZDAĞI</option>
+                        <option value="HAMİDİYE">HAMİDİYE</option>
+                        <option value="DAMLA">DAMLA</option>
+                        <option value="MUNZUR">MUNZUR</option>
+                        <option value="PINAR">PINAR</option>
+                        <option value="SAKA">SAKA</option>
+                        <option value="CEYSU">CEYSU</option>
+                    </select>
+                </div>
+                <div class="space-y-1">
+                    <label class="text-[10px] font-bold uppercase opacity-50 ml-2">Hacim Filtresi</label>
+                    <select id="filterHacim" class="w-full p-4 rounded-2xl bg-slate-100 dark:bg-slate-800 border-none outline-none text-sm font-bold">
+                        <option value="all">TÜM HACİMLER</option>
+                        <option value="0.33L">0.33L</option>
+                        <option value="0.5L">0.5L</option>
+                        <option value="1.5L">1.5L</option>
+                        <option value="5L">5L</option>
+                        <option value="19L">19L</option>
+                    </select>
+                </div>
+                <div class="space-y-1">
+                    <label class="text-[10px] font-bold uppercase opacity-50 ml-2">PH Seviyesi</label>
+                    <select id="filterPH" class="w-full p-4 rounded-2xl bg-slate-100 dark:bg-slate-800 border-none outline-none text-sm font-bold">
+                        <option value="all">TÜM SEVİYELER</option>
+                        <option value="high">Yüksek Alkali (7.5+)</option>
+                        <option value="low">Asidik Seviye (7.5-)</option>
+                    </select>
+                </div>
+                <div class="pt-4 space-y-3">
+                    <button onclick="applyFilters()" class="w-full py-4 bg-cyan-600 text-white rounded-2xl font-black shadow-lg hover:bg-cyan-700 transition-all uppercase tracking-widest">Filtreleri Uygula</button>
+                    <button onclick="resetFilters()" class="w-full text-slate-400 font-bold text-xs uppercase tracking-widest">Sıfırla ve Kapat</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="deleteModal" class="fixed inset-0 bg-black/70 backdrop-blur-md z-[60] hidden flex items-center justify-center p-4">
+        <div class="bg-white dark:bg-slate-900 w-full max-w-xs rounded-[2.5rem] p-8 text-center border border-slate-200 dark:border-slate-800 shadow-2xl modal-anim">
+            <div class="w-20 h-20 bg-red-100 dark:bg-red-900/30 text-red-500 rounded-full flex items-center justify-center mx-auto mb-6 text-3xl">🗑️</div>
+            <h3 class="font-black text-2xl mb-2">Emin misin?</h3>
+            <p class="text-slate-500 text-sm mb-8 leading-relaxed">Bu su kaydı sistemden kalıcı olarak silinecektir.</p>
+            <div class="flex flex-col gap-3">
+                <button id="confirmDeleteBtn" class="w-full py-4 bg-red-500 text-white rounded-2xl font-black text-xs uppercase tracking-widest">Evet, Silinsin</button>
+                <button onclick="closeAllModals()" class="w-full py-4 bg-slate-100 dark:bg-slate-800 rounded-2xl font-black text-xs uppercase tracking-widest opacity-50">Vazgeç</button>
+            </div>
+        </div>
+    </div>
+
+    <header class="p-8 max-w-7xl mx-auto flex flex-col md:flex-row justify-between items-center gap-8">
+        <div class="flex items-center gap-4">
+            <div class="w-12 h-12 bg-blue-600 rounded-2xl flex items-center justify-center text-white text-2xl shadow-xl shadow-blue-500/40 italic font-black animate-bounce [animation-duration:2.5s] ">A</div>
+            <div>
+                <h1 class="text-3xl font-black italic tracking-tighter text-transparent bg-clip-text bg-gradient-to-r from-blue-500 to-cyan-400 leading-none">AQUATRACK PRO</h1>
+                <p class="text-[9px] font-bold text-slate-500 tracking-[0.5em] uppercase mt-2">Inventory Management v2.0</p>
+            </div>
+        </div>
+        <div class="flex flex-wrap justify-center gap-4">
+            <button id="apiFetchBtn" class="px-8 py-4 rounded-2xl bg-amber-500 text-black font-black  text-[12px] hover:scale-105 transition-all shadow-lg  shadow-amber-500/20 uppercase tracking-widest">Node.js API Çek</button>
+            <button id="openModal" onclick="openAddModal()" class="px-8 py-4 rounded-2xl bg-blue-600 text-white font-black text-[12px] hover:scale-105 transition-all shadow-lg shadow-blue-500/20 uppercase tracking-widest">+ Kayıt Ekle</button>
+            <button id="themeToggle" class="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:scale-105 transition-all shadow-lg ">
+                <span class="dark:hidden">🌙</span><span class="hidden dark:inline">☀️</span>
+            </button>
+        </div>
+    </header>
+
+    <main class="max-w-7xl mx-auto p-8">
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-8 mb-16">
+            <div class="bg-gradient-to-br from-blue-600 to-indigo-700 p-8 rounded-[3rem] text-white shadow-2xl shadow-blue-500/30 relative overflow-hidden group">
+                <div class="absolute -right-4 -bottom-4 text-9xl opacity-10 group-hover:scale-110 transition-transform">💧</div>
+                <p class="text-[10px] font-bold opacity-70 uppercase tracking-[0.3em] mb-2">Aktif Stok</p>
+                <h4 id="statTotal" class="text-6xl font-black italic">0</h4>
+            </div>
+            <div class="bg-white dark:bg-slate-900 p-8 rounded-[3rem] border border-slate-200 dark:border-slate-800 shadow-sm">
+                <p class="text-[10px] font-bold text-slate-400 uppercase tracking-[0.3em] mb-2 text-cyan-500">PH Ortalaması</p>
+                <h4 id="statPH" class="text-6xl font-black italic">0.0</h4>
+            </div>
+            <div class="bg-white dark:bg-slate-900 p-8 rounded-[3rem] border border-slate-200 dark:border-slate-800 shadow-sm">
+                <p class="text-[10px] font-bold text-slate-400 uppercase tracking-[0.3em] mb-2">Lider Marka</p>
+                <h4 id="statPopuler" class="text-3xl font-black italic uppercase text-slate-300">Yok</h4>
+            </div>
+        </div>
+        
+        <div class="flex gap-4 mb-12">
+            <div class="relative flex-1 group">
+                <span class="absolute left-5 top-5 opacity-40 group-focus-within:text-blue-500 transition-colors">🔎</span>
+                <input type="text" id="searchInput" placeholder="Anlık hızlı arama..." class="w-full p-5 pl-14 rounded-[2rem] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 outline-none focus:ring-4 focus:ring-blue-500/10 transition-all text-sm font-bold">
+            </div>
+            <button onclick="openFilterModal()" class="px-8 rounded-[2rem] bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-300 font-black text-[10px] hover:scale-105 bg-cyan-500 hover:text-white transition-all uppercase tracking-widest shadow-lg shadow-cyan-500/10 flex items-center gap-2">
+                <span>🔍</span> <span class="hidden sm:inline text-[12px]">Filtrele</span>
+            </button>
+        </div>
+
+        <div id="waterGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-10 mb-20"></div>
+
+        <section class="mt-20 bg-white dark:bg-slate-900 p-10 rounded-[3.5rem] border border-slate-200 dark:border-slate-800 shadow-xl transition-all duration-500">
+            <div class="flex flex-col md:flex-row items-center justify-between mb-10 gap-4">
+                <div>
+                    <h2 class="text-2xl font-black italic uppercase tracking-tighter text-blue-500">Marka Analiz Grafiği</h2>
+                    <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mt-1">Stoktaki ürünlerin markalara göre sayısal dağılımı</p>
+                </div>
+                <div class="flex gap-3">
+                    <div class="w-3 h-3 rounded-full bg-blue-500 animate-pulse"></div>
+                    <div class="w-3 h-3 rounded-full bg-cyan-500 animate-pulse [animation-delay:200ms]"></div>
+                    <div class="w-3 h-3 rounded-full bg-indigo-500 animate-pulse [animation-delay:400ms]"></div>
+                </div>
+            </div>
+            <div class="chart-wrapper">
+                <canvas id="brandChart"></canvas>
+            </div>
+        </section>
+    </main>
+
+    <footer class="p-10 text-center opacity-30 text-[10px] font-bold uppercase tracking-[0.5em]">
+        AquaTrack Pro &copy; 2026 - Tüm Hakları Saklıdır
+    </footer>
+
+    <script>
+        let sular = JSON.parse(localStorage.getItem('suEnvanteri')) || [];
+        let deleteIdx = null;
+        let myChart = null; 
+
+        const markaGorselleri = {
+            'HAYAT': {
+                '0.33L': 'https://r.resimlink.com/FTaGdz.png',
+                '0.5L': 'https://r.resimlink.com/uqj79.png',
+                '1.5L': 'https://r.resimlink.com/AjkYTUtOE1v.png',
+                '5L': 'https://r.resimlink.com/RCOa4qpS.png',
+                '19L': 'https://r.resimlink.com/FpG7h6tTO5.png'
+            },
+            'ERİKLİ': {
+                '0.33L': 'https://r.resimlink.com/mZpT0wQ9fW.png',
+                '0.5L': 'https://r.resimlink.com/Erx3JQOH.png',
+                '1.5L': 'https://r.resimlink.com/zpm6AkEM_O.png',
+                '5L': 'https://r.resimlink.com/UvDbjBlc.png',
+                '19L': 'https://r.resimlink.com/VjfvN8Fmkz2O.png'
+            },
+            'SIRMA': {
+                '0.33L': 'https://r.resimlink.com/n8I1z7G5.png',
+                '0.5L': 'https://r.resimlink.com/UQHX8.png',
+                '1.5L': 'https://r.resimlink.com/cHmKEoeRJ.png',
+                '5L': 'https://r.resimlink.com/SyWG84u.png',
+                '19L': 'https://r.resimlink.com/Wf-ACwTIGL.png'
+            },
+            'BUZDAĞI': {
+                '0.33L': 'https://r.resimlink.com/jGk0NFdS_.png',
+                '0.5L': 'https://r.resimlink.com/RsSiJTXM.png',
+                '1.5L': 'https://r.resimlink.com/OWK5uMT.png',
+                '5L': 'https://r.resimlink.com/RpgWf.png',
+                '19L': 'https://r.resimlink.com/X3p4ly-H1.png'
+            },
+            'HAMİDİYE': {
+                '0.33L': 'https://r.resimlink.com/kNQVwMBZ.png',
+                '0.5L': 'https://r.resimlink.com/m-c46YDFy.png',
+                '1.5L': 'https://r.resimlink.com/ukaUl.png',
+                '5L': 'https://r.resimlink.com/vnP0Nlw4Iizy.png',
+                '19L': 'https://r.resimlink.com/i9oleya8qs-.png'
+            },
+            'DAMLA': {
+                '0.33L': 'https://r.resimlink.com/U8z4abxF.png',
+                '0.5L': 'https://r.resimlink.com/kSXgQAT.png',
+                '1.5L': 'https://r.resimlink.com/jK84PO3WBYtU.png',
+                '5L': 'https://r.resimlink.com/dhikCAIr_M.png',
+                '19L': 'https://r.resimlink.com/zqoTJ3xhrcw.png'
+            },
+            'MUNZUR': {
+                '0.33L': 'https://r.resimlink.com/06tBW1P.png',
+                '0.5L': 'https://r.resimlink.com/YdwIkt0_OJD.png',
+                '1.5L': 'https://r.resimlink.com/Myg2UO3xVPw_.png',
+                '5L': 'https://r.resimlink.com/Qw8uxS5_q40l.png',
+                '19L': 'https://r.resimlink.com/qkZE-BvRV.png'
+            },
+            'PINAR': {
+                '0.33L': 'https://r.resimlink.com/kfohbp.png',
+                '0.5L': 'https://r.resimlink.com/bVYMEgpc6h.png',
+                '1.5L': 'https://r.resimlink.com/bIdRiAOyj8co.png',
+                '5L': 'https://r.resimlink.com/cf_xBe43.png',
+                '19L': 'https://r.resimlink.com/1rHwJILB.png'
+            },
+            'SAKA': {
+                '0.33L': 'https://r.resimlink.com/vrwh2T4.png',
+                '0.5L': 'https://r.resimlink.com/fk68Ob9M.png',
+                '1.5L': 'https://r.resimlink.com/Ncwo-2KUvYA.png',
+                '5L': 'https://r.resimlink.com/_-tm43HBor6s.png',
+                '19L': 'https://r.resimlink.com/Bq4G5.png'
+            },
+            'CEYSU': {
+                '0.33L': 'https://r.resimlink.com/aLPBGIKeDoy.png',
+                '0.5L': 'https://r.resimlink.com/iKQDwf.png',
+                '1.5L': 'https://r.resimlink.com/UAkElOS.png',
+                '5L': 'https://r.resimlink.com/LFv7-6k.png',
+                '19L': 'https://r.resimlink.com/94WJq.png'
+            }
+        };
+
+        const markaRenkleri = {
+            'HAYAT': 'bg-red-500 text-white',
+            'ERİKLİ': 'bg-blue-600 text-white',
+            'SIRMA': 'bg-blue-500 text-white',
+            'BUZDAĞI': 'bg-cyan-500 text-white',
+            'HAMİDİYE': 'bg-emerald-600 text-white',
+            'DAMLA': 'bg-purple-600 text-white',
+            'MUNZUR': 'bg-indigo-600 text-white',
+            'PINAR': 'bg-green-600 text-white',
+            'SAKA': 'bg-teal-600 text-white',
+            'CEYSU': 'bg-slate-700 text-white'
+        };
+
+        const chartColors = {
+            'HAYAT': '#ef4444', 'ERİKLİ': '#2563eb', 'SIRMA': '#3b82f6', 
+            'BUZDAĞI': '#06b6d4', 'HAMİDİYE': '#059669', 'DAMLA': '#9333ea',
+            'MUNZUR': '#4f46e5', 'PINAR': '#16a34a', 'SAKA': '#0d9488', 'CEYSU': '#334155'
+        };
+
+        function showToast(mesaj) {
+            const toast = document.getElementById('toast');
+            toast.innerText = mesaj;
+            toast.classList.remove('opacity-0', 'pointer-events-none', 'translate-y-4');
+            toast.classList.add('opacity-100', 'translate-y-0');
+            
+            setTimeout(() => {
+                toast.classList.add('opacity-0', 'pointer-events-none', 'translate-y-4');
+                toast.classList.remove('opacity-100', 'translate-y-0');
+            }, 3000);
+        }
+
+        function updateChart() {
+            const counts = {};
+            sular.forEach(s => counts[s.marka] = (counts[s.marka] || 0) + 1);
+            
+            const labels = Object.keys(counts);
+            const dataValues = Object.values(counts);
+            const bgColors = labels.map(l => chartColors[l] || '#cbd5e1');
+
+            const ctx = document.getElementById('brandChart').getContext('2d');
+            
+            if (myChart) {
+                myChart.destroy();
+            }
+
+            myChart = new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: labels,
+                    datasets: [{
+                        label: 'Marka Adedi',
+                        data: dataValues,
+                        backgroundColor: bgColors,
+                        borderRadius: 15,
+                        borderSkipped: false,
+                        barThickness: 40
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: { display: false }
+                    },
+                    scales: {
+                        y: { beginAtZero: true, grid: { display: false }, ticks: { stepSize: 1, font: { weight: 'bold' } } },
+                        x: { grid: { display: false }, ticks: { font: { weight: 'bold', size: 10 } } }
+                    }
+                }
+            });
+        }
+
+        function updateUI(liste = sular) {
+            localStorage.setItem('suEnvanteri', JSON.stringify(sular));
+            render(liste);
+            calculateStats();
+            updateChart();
+        }
+
+        function calculateStats() {
+            document.getElementById('statTotal').innerText = sular.length;
+            if(sular.length > 0) {
+                const avg = (sular.reduce((acc, c) => acc + parseFloat(c.ph), 0) / sular.length).toFixed(1);
+                document.getElementById('statPH').innerText = avg;
+                const counts = {};
+                sular.forEach(s => counts[s.marka] = (counts[s.marka] || 0) + 1);
+                const best = Object.keys(counts).reduce((a, b) => counts[a] > counts[b] ? a : b);
+                document.getElementById('statPopuler').innerText = best;
+            } else {
+                document.getElementById('statPH').innerText = "0.0";
+                document.getElementById('statPopuler').innerText = "YOK";
+            }
+        }
+
+        function render(liste) {
+            const grid = document.getElementById('waterGrid');
+            grid.innerHTML = "";
+            liste.forEach((item, index) => {
+                const card = document.createElement('div');
+                card.className = `group relative p-10 rounded-[3.5rem] transition-all duration-700 hover:-translate-y-4 shadow-2xl ${markaRenkleri[item.marka] || 'bg-slate-300'}`;
+                card.innerHTML = `
+                    <div class="flex justify-between items-start mb-8">
+                        <span class="px-5 py-1.5 rounded-full text-[8px] font-black bg-black/10 uppercase tracking-[0.3em]">${item.marka}</span>
+                        <div class="flex gap-2 opacity-0 group-hover:opacity-100 transition-all translate-x-4 group-hover:translate-x-0">
+                             <button onclick="openEditModal(${index})" class="w-10 h-10 flex items-center justify-center rounded-2xl bg-white/20 hover:bg-white text-blue-600 transition-colors shadow-lg text-sm">✎</button>
+                             <button onclick="askDelete(${index})" class="w-10 h-10 flex items-center justify-center rounded-2xl bg-red-500 text-white hover:bg-red-600 transition-colors shadow-lg text-sm">✕</button>
+                        </div>
+                    </div>
+                    <div class="h-40 flex items-center justify-center mb-8">
+                        <img src="${markaGorselleri[item.marka]?.[item.hacim] || 'https://cdn-icons-png.flaticon.com/512/3100/3100566.png'}" class="h-full object-contain drop-shadow-[0_20px_20px_rgba(0,0,0,0.3)] group-hover:scale-110 group-hover:rotate-6 transition-all duration-500" onerror="this.src='https://cdn-icons-png.flaticon.com/512/3100/3100566.png'">
+                    </div>
+                    <div class="space-y-1">
+                        <h3 class="font-black text-2xl italic tracking-tighter truncate">${item.marka}</h3>
+                        <div class="flex justify-between items-end pt-4 border-t border-black/5">
+                            <div>
+                                <p class="text-[9px] font-black opacity-40 uppercase tracking-widest mb-1">Kapasite / PH</p>
+                                <p class="font-black text-base">${item.hacim} <span class="mx-1 opacity-20">|</span> PH ${item.ph}</p>
+                            </div>
+                            <p class="font-mono text-[10px] opacity-30">#${item.id.toString().slice(-4)}</p>
+                        </div>
+                    </div>`;
+                grid.appendChild(card);
+            });
+        }
+
+        function openAddModal() {
+            document.getElementById('modalTitle').innerText = "Yeni Kayıt Oluştur";
+            document.getElementById('editIndex').value = "";
+            document.getElementById('suForm').reset();
+            document.getElementById('modalOverlay').classList.remove('hidden');
+        }
+        
+        function openFilterModal() { 
+            document.getElementById('filterModalOverlay').classList.remove('hidden'); 
+        }
+        
+        function openEditModal(idx) {
+            const item = sular[idx];
+            document.getElementById('modalTitle').innerText = "Kaydı Güncelle";
+            document.getElementById('editIndex').value = idx;
+            document.getElementById('formIsim').value = item.isim;
+            document.getElementById('formMarka').value = item.marka;
+            document.getElementById('formHacim').value = item.hacim;
+            document.getElementById('formPH').value = item.ph;
+            document.getElementById('modalOverlay').classList.remove('hidden');
+        }
+
+        function askDelete(idx) { 
+            deleteIdx = idx; 
+            document.getElementById('deleteModal').classList.remove('hidden'); 
+        }
+    
+        function closeAllModals() {
+            document.getElementById('modalOverlay').classList.add('hidden');
+            document.getElementById('deleteModal').classList.add('hidden');
+            document.getElementById('filterModalOverlay').classList.add('hidden');
+        }
+        document.getElementById('suForm').onsubmit = (e) => {
+            e.preventDefault();
+            const idx = document.getElementById('editIndex').value;
+            const markaSecilen = document.getElementById('formMarka').value;
+            const isimValue = document.getElementById('formIsim').value.toUpperCase();
+            
+            const data = {
+                id: idx !== "" ? sular[idx].id : Date.now(),
+                isim: isimValue,
+                marka: markaSecilen,
+                hacim: document.getElementById('formHacim').value,
+                ph: document.getElementById('formPH').value || 7.0
+            };
+
+            if(idx !== "") {
+                sular[idx] = data;
+                showToast("KAYIT GÜNCELLENDİ!");
+            } else {
+                sular.push(data);
+                showToast("YENİ KAYIT EKLENDİ!");
+            }
+            updateUI();
+            closeAllModals();
+        };
+        document.getElementById('confirmDeleteBtn').onclick = () => {
+            if(deleteIdx !== null) { 
+                sular.splice(deleteIdx, 1); 
+                updateUI(); 
+                closeAllModals(); 
+                showToast("KAYIT SİLİNDİ!");
+            }
+        };
+        document.getElementById('apiFetchBtn').onclick = async () => {
+            try {
+                const res = await fetch('http://localhost:3000/rastgele-su');
+                const data = await res.json();
+                sular.push({
+                    id: data.id,
+                    isim: "OTO: " + data.marka,
+                    marka: data.marka,
+                    hacim: data.hacim,
+                    ph: data.ph
+                });
+                updateUI();
+                showToast("API'DEN KAYIT EKLENDİ!");
+            } catch (err) { 
+                alert("Hata: Node.js API (server.js) çalışmıyor!"); 
+            }
+        };
+        const applyFilters = () => {
+            const search = document.getElementById('searchInput').value.toLowerCase();
+            const brand = document.getElementById('filterMarka').value;
+            const volume = document.getElementById('filterHacim').value;
+            const phVal = document.getElementById('filterPH').value;
+
+            const filtered = sular.filter(s => {
+                const matchSearch = s.isim.toLowerCase().includes(search) || s.marka.toLowerCase().includes(search);
+                const matchBrand = (brand === 'all' || s.marka === brand);
+                const matchVolume = (volume === 'all' || s.hacim === volume);
+                let matchPH = true;
+                if(phVal === 'high') matchPH = parseFloat(s.ph) >= 7.5;
+                if(phVal === 'low') matchPH = parseFloat(s.ph) < 7.5;
+                return matchSearch && matchBrand && matchVolume && matchPH;
+            });
+            render(filtered);
+            document.getElementById('filterModalOverlay').classList.add('hidden');
+        };
+        const resetFilters = () => {
+            document.getElementById('filterMarka').value = 'all';
+            document.getElementById('filterHacim').value = 'all';
+            document.getElementById('filterPH').value = 'all';
+            render(sular);
+            closeAllModals();
+        };
+        document.getElementById('searchInput').oninput = applyFilters;
+        
+        document.getElementById('themeToggle').onclick = () => {
+            document.getElementById('mainHtml').classList.toggle('dark');
+            setTimeout(updateChart, 300);
+        };
+        updateUI();
+    </script>
+</body>
+</html>
